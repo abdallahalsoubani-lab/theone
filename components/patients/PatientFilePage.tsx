@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { BackButton } from '@/components/navigation/BackButton';
 import { MonthlyReportsPanel } from '@/components/clinical/MonthlyReportsPanel';
 import { PatientNotesTab } from '@/components/clinical/PatientNotesTab';
 import { PatientPlanTab } from '@/components/clinical/PatientPlanTab';
@@ -93,6 +94,10 @@ export async function PatientFilePage({
   const showActAs = false;
   return (
     <section className="space-y-6 p-6">
+      {/* P65 #1 — the patient file had no way back. Back to the origin
+          (calendar, list with its filters, dashboard…); a fresh tab falls
+          back to the role's patient list. */}
+      <BackButton fallbackHref={basePath} />
       <PatientHeader
         patient={patient}
         showActAs={showActAs}

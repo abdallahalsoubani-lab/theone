@@ -221,17 +221,18 @@
   box-shadow: var(--shadow-md);
 }
 
-/* Status classes — only the terminal states need to override the
- * therapist-tint inline style (we strip the inline tint in the
- * propGetter for those statuses, so these CSS rules apply cleanly). */
+/* Status classes (P65 #3) — the clinician colour (inline style) stays on in
+ * EVERY status, so a started or finished day keeps its colours. Status reads
+ * as a modifier on top: in-progress = a navy outline ring, completed = faded,
+ * no-show = red wash (the propGetter drops the fill for it but keeps the
+ * clinician stripe). */
 .rbc-event.rbc-event-status-IN_PROGRESS {
-  background-color: rgba(30, 95, 88, 0.18);
-  border-color: rgba(30, 95, 88, 0.55);
+  box-shadow:
+    inset 0 0 0 2px var(--brand-navy),
+    var(--shadow-xs);
 }
 .rbc-event.rbc-event-status-COMPLETED {
-  background-color: rgba(90, 101, 128, 0.14);
-  border-color: rgba(90, 101, 128, 0.3);
-  color: var(--brand-text-muted);
+  opacity: 0.6;
 }
 /* Cancelled appointments are no longer rendered on the calendar grid at all
  * (July change request #7) — they are excluded at the query layer

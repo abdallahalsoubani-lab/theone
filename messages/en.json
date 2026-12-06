@@ -183,7 +183,10 @@
       "roleAdmin": "Admin",
       "roleSecretary": "Secretary",
       "roleDoctor": "Doctor",
-      "roleTherapist": "Therapist"
+      "roleTherapist": "Therapist",
+      "noPhoneNoAlerts": "No phone — no arrival alerts",
+      "testWhatsapp": "Send a test WhatsApp",
+      "testWhatsappSent": "Test message sent — ask them to confirm it arrived."
     },
     "specialties": {
       "title": "Specialties",
@@ -555,6 +558,7 @@
     "allDay": "All day",
     "noEventsInRange": "No appointments in this range.",
     "showMore": "+{count} more",
+    "clinicianLegend": "Clinician colours",
     "otherLane": "Other",
     "stretchingLane": "Stretching",
     "status": {
@@ -1814,6 +1818,15 @@
         "added": "{count} rows added",
         "nothingAdded": "No rows to add — pick at least one open day."
       }
+    },
+    "editDay": {
+      "title": "{name} — edit this day's appointments",
+      "subtitle": "Change any appointment's time, duration, type (session or stretching), clinician or room. Only the rows you change are saved; nothing is cancelled. Rows are checked together, so you can also swap their order.",
+      "notEditable": "This appointment can no longer be edited here (already started, finished or cancelled).",
+      "savedToast": "{count} appointment(s) updated.",
+      "saveAnyway": "Save anyway",
+      "save": "Save changes ({count})",
+      "open": "Edit this day's appointments"
     }
   },
   "leave": {

@@ -1,7 +1,6 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
@@ -12,6 +11,7 @@ import {
   createSessionNoteAction,
   updateSessionNoteAction,
 } from '@/lib/clinical/session-notes/actions';
+import { useRouter } from 'next/navigation';
 
 interface BaseInitial {
   subjective: string;
@@ -178,7 +178,14 @@ export function SessionNoteForm({
       </section>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()} disabled={pending}>
+        {/* P65 #1 — back to where the user came from; a fresh tab / Act-As
+            falls back to the patient file's notes tab. */}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => window.theoneGoBack?.(`${redirectTo}?tab=notes`)}
+          disabled={pending}
+        >
           {t('cancel')}
         </Button>
         <Button type="submit" disabled={pending}>

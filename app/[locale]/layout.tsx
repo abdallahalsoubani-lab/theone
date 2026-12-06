@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { ImpersonationBanner } from '@/components/impersonation/ImpersonationBanner';
+import { NavigationTracker } from '@/components/navigation/NavigationTracker';
 import { SessionProvider } from '@/components/providers/SessionProvider';
 import { Footer } from '@/components/shell/Footer';
 import { Header } from '@/components/shell/Header';
@@ -88,6 +89,7 @@ export default async function LocaleLayout({
             </main>
             <Footer />
             <Toaster />
+            <NavigationTracker />
           </SessionProvider>
         </NextIntlClientProvider>
       </body>

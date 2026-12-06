@@ -304,7 +304,16 @@ export function ExerciseForm({ initial }: Props) {
       </section>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()} disabled={pending}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            window.theoneGoBack?.(
+              initial ? `/clinical/exercises/${initial.id}` : '/clinical/exercises',
+            )
+          }
+          disabled={pending}
+        >
           {t('cancel')}
         </Button>
         <Button type="submit" disabled={pending}>

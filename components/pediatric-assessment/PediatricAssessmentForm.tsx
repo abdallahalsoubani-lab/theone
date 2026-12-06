@@ -172,7 +172,7 @@ export function PediatricAssessmentForm({
         <Button
           type="button"
           variant="outline"
-          onClick={() => router.push(backHref)}
+          onClick={() => window.theoneGoBack?.(`${backHref}?tab=pediatric`)}
           disabled={pending}
         >
           {tCommon('cancel')}

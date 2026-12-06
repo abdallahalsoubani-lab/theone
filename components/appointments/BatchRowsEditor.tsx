@@ -63,9 +63,11 @@ export function BatchRowsEditor({
   /** Today's clinic date (YYYY-MM-DD) — the picker's floor. */
   minDate: string;
   onChange: (index: number, patch: Partial<BatchRowDraft>) => void;
-  onRemove: (index: number) => void;
-  /** P64 #13 — expand row `index` into copies on `weekdays` for `weeks` weeks. */
-  onRepeat: (index: number, weekdays: DayKey[], weeks: number) => void;
+  /** Omitted in the P65 day editor — rows there are existing bookings. */
+  onRemove?: (index: number) => void;
+  /** P64 #13 — expand row `index` into copies on `weekdays` for `weeks` weeks.
+   *  Omitted in the P65 day editor (no new rows there). */
+  onRepeat?: (index: number, weekdays: DayKey[], weeks: number) => void;
   /** False once the batch is at its row cap. */
   canAddMore: boolean;
   closedDays: ReadonlyArray<DayKey>;
@@ -141,28 +143,30 @@ export function BatchRowsEditor({
                   className="w-24"
                 />
               </div>
-              <div className="col-span-2 flex gap-2 sm:col-span-1">
-                <button
-                  type="button"
-                  onClick={() => openRepeat(row)}
-                  disabled={!row.date || !canAddMore}
-                  aria-expanded={repeatFor === row.key}
-                  title={!row.date ? t('repeat.needDate') : t('repeat.button')}
-                  className="h-10 rounded-md border border-brand-border px-3 text-sm text-brand-navy hover:border-brand-cyan disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {t('repeat.button')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRemove(i)}
-                  disabled={rows.length === 1}
-                  aria-label={t('removeRow')}
-                  title={t('removeRow')}
-                  className="h-10 rounded-md border border-brand-border px-3 text-sm text-brand-textMuted hover:border-red-400 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  ✕
-                </button>
-              </div>
+              {onRepeat && onRemove ? (
+                <div className="col-span-2 flex gap-2 sm:col-span-1">
+                  <button
+                    type="button"
+                    onClick={() => openRepeat(row)}
+                    disabled={!row.date || !canAddMore}
+                    aria-expanded={repeatFor === row.key}
+                    title={!row.date ? t('repeat.needDate') : t('repeat.button')}
+                    className="h-10 rounded-md border border-brand-border px-3 text-sm text-brand-navy hover:border-brand-cyan disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {t('repeat.button')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemove(i)}
+                    disabled={rows.length === 1}
+                    aria-label={t('removeRow')}
+                    title={t('removeRow')}
+                    className="h-10 rounded-md border border-brand-border px-3 text-sm text-brand-textMuted hover:border-red-400 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : null}
             </div>
             {repeatFor === row.key ? (
               <div className="mt-2 space-y-2 rounded-md border border-brand-border bg-brand-bg p-3">
@@ -208,7 +212,7 @@ export function BatchRowsEditor({
                       repeatDays.length === 0 || repeatWeeks < 1 || repeatWeeks > MAX_REPEAT_WEEKS
                     }
                     onClick={() => {
-                      onRepeat(i, repeatDays, repeatWeeks);
+                      onRepeat?.(i, repeatDays, repeatWeeks);
                       setRepeatFor(null);
                     }}
                   >

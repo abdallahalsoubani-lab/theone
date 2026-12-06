@@ -2,6 +2,7 @@ import { CustomQuestionAppliesTo, IntakeType } from '@prisma/client';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound, redirect } from 'next/navigation';
 
+import { BackButton } from '@/components/navigation/BackButton';
 import { AdultIntakeForm } from '@/components/intake/AdultIntakeForm';
 import { PediatricIntakeForm } from '@/components/intake/PediatricIntakeForm';
 import { AssessmentDocumentsCard } from '@/components/patients/AssessmentDocumentsCard';
@@ -37,6 +38,8 @@ export default async function NewIntakePage({
     const suggested = isPediatric(patient.dateOfBirth) ? IntakeType.PEDIATRIC : IntakeType.ADULT;
     return (
       <section className="mx-auto max-w-xl space-y-6 p-6">
+        {/* P65 #1 — the type chooser had no way out. */}
+        <BackButton fallbackHref={`/secretary/patients/${id}?tab=intake`} />
         <h1 className="text-2xl font-medium text-brand-navy">{t('newTitle')}</h1>
         <Card>
           <CardContent className="space-y-3 p-6">

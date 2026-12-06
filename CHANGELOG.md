@@ -6,6 +6,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — P65 (clinic feedback, 06/12)
+
+- **Edit a patient's day without cancelling** (P65 #4). New side-panel action
+  «تعديل مواعيد المريض في هذا اليوم»: every SCHEDULED/CONFIRMED SESSION or
+  STRETCHING booking of that patient on that day opens as rows; change any
+  row's time, duration, type (session ↔ stretching), clinician(s) or room and
+  save once. Only changed rows are written, atomically; rows are validated as
+  a set (`checkConflicts` gained `excludeAppointmentIds`), so a reorder inside
+  the day now works. Soft conflicts → "save anyway" with
+  `appointments.override_conflict`; hard ones never pass. One reschedule
+  message per day; reminders resync; clinicians added/removed are notified.
+- **Staff WhatsApp test + "no phone" warning** (P65 #2). Admin → Users shows
+  «بلا رقم — لا تصله تنبيهات الوصول» for therapists/doctors without a phone
+  and offers «إرسال واتساب تجريبي» through the exact arrival-alert path.
+
+### Changed — P65
+
+- **Back navigation** (P65 #1): one `BackButton` (server link +
+  `NavigationTracker` in the locale layout) goes back to the page the user
+  came from when it is in this app session, else to a role-correct fallback.
+  The patient-file tab now lives in `?tab=`, so "back to the file" lands on
+  the tab you left. Added on the patient file, plan view, home-program
+  builders, intake chooser, submission and exercise detail pages; form
+  Cancel buttons use the same rule.
+- **Calendar colours** (P65 #3): stronger, reordered clinician palette, a
+  thick clinician-colour stripe on every chip, the colour kept through
+  IN_PROGRESS / COMPLETED (status is now an outline / fade), and a colour
+  legend on phones and in views without lanes.
+
 ### Fixed
 
 - **Inbound WhatsApp media dying on a first-fetch 404** («تعذّر تنزيل المرفق»):

@@ -27,9 +27,13 @@ import {
   archiveUserAction,
   forceResetPasswordAction,
   restoreUserAction,
+  sendStaffTestWhatsappAction,
 } from '@/lib/admin/users/actions';
 import type { UserListRow } from '@/lib/admin/users/queries';
 import { formatPatientPhone } from '@/lib/format/phone';
+
+/** Roles the P62 arrival alert goes to (AppointmentTherapist clinicians). */
+const ALERTED_ROLES: ReadonlySet<string> = new Set(['THERAPIST', 'DOCTOR']);
 
 interface Props {
   rows: UserListRow[];
@@ -95,6 +99,17 @@ export function UsersTable({ rows, total, page, pageSize, initialSearch, leaves 
       router.refresh();
     });
 
+  // P65 #2 — prove the arrival alert reaches this clinician.
+  const handleTestWhatsapp = (id: string) =>
+    startTransition(async () => {
+      const r = await sendStaffTestWhatsappAction(id);
+      if (!r.ok) {
+        toast.error(locale === 'ar' ? r.error.message_ar : r.error.message_en);
+        return;
+      }
+      toast.success(t('testWhatsappSent'));
+    });
+
   return (
     <DataTable<UserListRow, unknown>
       columns={[
@@ -137,11 +152,16 @@ export function UsersTable({ rows, total, page, pageSize, initialSearch, leaves 
           header: t('phone'),
           // Phone renders LTR even in Arabic (Master Context §7) — formatPhone
           // wraps the value in LRM markers; dir="ltr" belts-and-braces.
-          cell: ({ row }) => (
-            <span dir="ltr" className="font-mono text-xs">
-              {formatPatientPhone(row.original.phone)}
-            </span>
-          ),
+          // P65 #2 — a clinician without a phone silently gets NO arrival
+          // alerts; say so right in the list instead of leaving a blank.
+          cell: ({ row }) =>
+            !row.original.phone && ALERTED_ROLES.has(row.original.role) ? (
+              <Badge variant="amber">{t('noPhoneNoAlerts')}</Badge>
+            ) : (
+              <span dir="ltr" className="font-mono text-xs">
+                {formatPatientPhone(row.original.phone)}
+              </span>
+            ),
         },
         {
           id: 'specialties',
@@ -232,6 +252,14 @@ export function UsersTable({ rows, total, page, pageSize, initialSearch, leaves 
                     }
                   />
                 </DropdownMenuItem>
+                {ALERTED_ROLES.has(user.role) && user.phone ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => handleTestWhatsapp(user.id)}>
+                      {t('testWhatsapp')}
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <ConfirmDialog

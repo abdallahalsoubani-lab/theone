@@ -1,12 +1,12 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 
+import { BackButton } from '@/components/navigation/BackButton';
 import { HomeProgramApprovalPanel } from '@/components/home-program/HomeProgramApprovalPanel';
 import { HomeProgramBuilder } from '@/components/home-program/HomeProgramBuilder';
 import { HomeProgramCoverEditor } from '@/components/home-program/HomeProgramCoverEditor';
 import { HomeProgramReviewActions } from '@/components/home-program/HomeProgramReviewActions';
 import { Card, CardContent } from '@/components/ui/card';
-import { Link } from '@/i18n/navigation';
 import { getApprovalState } from '@/lib/clinical/home-program/approval';
 import { getHomeProgramCover, listPatientPhotos } from '@/lib/clinical/home-program/cover';
 import { listHomeProgramForPatient } from '@/lib/clinical/home-program/queries';
@@ -71,16 +71,17 @@ export default async function DoctorHomeProgramEditPage({
   return (
     <section className="space-y-6 p-6">
       <header>
-        {underReview ? (
-          <Link
-            href="/doctor/approvals"
-            className="text-xs text-brand-cyan hover:underline"
-            // Always a way back to the queue — never a one-way trip into the
-            // builder (PT-B2 item 3).
-          >
-            ← {tApproval('backToQueue')}
-          </Link>
-        ) : null}
+        {/* Always a way back — never a one-way trip into the builder (PT-B2
+            item 3). P65 #1: back to wherever the doctor came from (queue OR
+            patient file); a fresh tab falls back to the queue while under
+            review, else to the file's home-program tab. */}
+        <BackButton
+          fallbackHref={
+            underReview ? '/doctor/approvals' : `/doctor/patients/${patient.id}?tab=home`
+          }
+        >
+          {underReview ? tApproval('backToQueue') : undefined}
+        </BackButton>
         <h1 className="mt-1 text-2xl font-medium text-brand-navy">
           {underReview
             ? tApproval('reviewTitle', { name: patientName })

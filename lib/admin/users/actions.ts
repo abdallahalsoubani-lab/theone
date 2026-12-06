@@ -11,6 +11,7 @@ import {
   createUser,
   forceResetPassword,
   restoreUser,
+  sendStaffTestWhatsapp,
   updateUser,
 } from './services';
 import {
@@ -84,6 +85,16 @@ export async function forceResetPasswordAction(
     const data = await forceResetPassword(id);
     revalidate();
     return ok(data);
+  } catch (err) {
+    return fail(adminToLocalized(err));
+  }
+}
+
+/** P65 #2 — test WhatsApp to a staff member (proves arrival alerts reach them). */
+export async function sendStaffTestWhatsappAction(id: string): Promise<Result<{ userId: string }>> {
+  await requirePermission('users.update');
+  try {
+    return ok(await sendStaffTestWhatsapp(id));
   } catch (err) {
     return fail(adminToLocalized(err));
   }

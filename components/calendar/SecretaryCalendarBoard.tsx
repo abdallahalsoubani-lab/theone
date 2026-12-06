@@ -14,6 +14,7 @@ import { SecretaryCalendar } from '@/components/calendar/SecretaryCalendar';
 import { resolveDrop, SYNTHETIC_LANE_IDS } from '@/components/calendar/eventsForView';
 import { ChangeTherapistModal } from '@/components/appointments/ChangeTherapistModal';
 import { CreateAppointmentModal } from '@/components/appointments/CreateAppointmentModal';
+import { EditPatientDayModal } from '@/components/appointments/EditPatientDayModal';
 import { RescheduleAppointmentModal } from '@/components/appointments/RescheduleAppointmentModal';
 import { Button } from '@/components/ui/button';
 import { rescheduleAppointmentAction } from '@/lib/appointments/actions';
@@ -114,6 +115,7 @@ export function SecretaryCalendarBoard({
   const [changeTherapistOpen, setChangeTherapistOpen] = useState(false);
   // Prompt 48 — precision reschedule from the side panel (drag stays as-is).
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [editDayOpen, setEditDayOpen] = useState(false);
 
   const handleSlotSelect = (slot: { start: Date; end: Date; resourceId?: string }) => {
     if (readOnly) return; // Prompt 45 row 3 — empty-slot click books nothing
@@ -326,6 +328,22 @@ export function SecretaryCalendarBoard({
         onClose={() => setPanelOpen(false)}
         onChangeTherapist={panelAppt && !readOnly ? () => setChangeTherapistOpen(true) : undefined}
         onEdit={panelAppt && !readOnly ? () => setRescheduleOpen(true) : undefined}
+        onEditDay={panelAppt && !readOnly ? () => setEditDayOpen(true) : undefined}
+      />
+
+      <EditPatientDayModal
+        open={editDayOpen}
+        onClose={() => setEditDayOpen(false)}
+        appointmentId={panelAppt?.id ?? null}
+        patientName={
+          panelAppt
+            ? patientDisplayName(panelAppt.patientFullNameEn, panelAppt.patientFullNameAr)
+            : ''
+        }
+        clinicians={resources}
+        rooms={rooms}
+        closedDays={closedDays}
+        canOverride={canOverride}
       />
 
       <RescheduleAppointmentModal

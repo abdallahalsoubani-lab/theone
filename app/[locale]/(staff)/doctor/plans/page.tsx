@@ -1,6 +1,6 @@
 import type { PlanStatus } from '@prisma/client';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 
 import { auth } from '@/auth';
 import { Badge } from '@/components/ui/badge';

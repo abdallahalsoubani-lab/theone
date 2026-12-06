@@ -131,7 +131,10 @@ export function PublicIntakeFlow({ locale, adultQuestions, pediatricQuestions, l
     <div className="space-y-4">
       {linkMode ? null : (
         <Button type="button" variant="ghost" size="sm" onClick={() => setStep('choose')}>
-          ← {t('back')}
+          <span aria-hidden="true" className="me-1 inline-block rtl:-scale-x-100">
+            ←
+          </span>
+          {t('back')}
         </Button>
       )}
       {isAdult ? (

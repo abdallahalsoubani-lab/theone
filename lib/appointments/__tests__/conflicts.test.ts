@@ -58,8 +58,9 @@ vi.mock('@/lib/db', () => {
               }
               const statusWhere = where.status as { in?: AppointmentStatus[] } | undefined;
               if (statusWhere?.in && !statusWhere.in.includes(a.status)) return false;
-              const idWhere = where.id as { not?: string } | undefined;
+              const idWhere = where.id as { not?: string; notIn?: string[] } | undefined;
               if (idWhere?.not && a.id === idWhere.not) return false;
+              if (idWhere?.notIn?.includes(a.id)) return false;
               return true;
             })
             .map((a) => ({
@@ -151,6 +152,33 @@ const FRIDAY = '2026-06-05';
 describe('checkConflicts — happy paths', () => {
   it('ok when no other appointments exist and within hours', async () => {
     const result = await checkConflicts({
+      patientId: 'p1',
+      therapistIds: ['t1'],
+      startsAt: new Date(`${MONDAY}T10:00:00Z`),
+      durationMinutes: 30,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it('P65 #4 — excludes the sibling rows saved in the same day edit', async () => {
+    addExistingAppt({
+      id: 'sibling',
+      therapistIds: ['t1'],
+      patientId: 'p1',
+      startsAt: `${MONDAY}T10:00:00Z`,
+      durationMinutes: 60,
+    });
+    const blocked = await checkConflicts({
+      appointmentId: 'self',
+      patientId: 'p1',
+      therapistIds: ['t1'],
+      startsAt: new Date(`${MONDAY}T10:00:00Z`),
+      durationMinutes: 30,
+    });
+    expect(blocked.ok).toBe(false);
+    const result = await checkConflicts({
+      appointmentId: 'self',
+      excludeAppointmentIds: ['self', 'sibling'],
       patientId: 'p1',
       therapistIds: ['t1'],
       startsAt: new Date(`${MONDAY}T10:00:00Z`),

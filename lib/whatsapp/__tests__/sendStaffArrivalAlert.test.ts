@@ -39,7 +39,11 @@ vi.mock('@/lib/db', () => {
   };
 });
 
-import { buildStaffArrivalText, sendStaffArrivalAlerts } from '../templates/sendStaffArrivalAlert';
+import {
+  buildStaffArrivalText,
+  sendStaffArrivalAlerts,
+  sendStaffTestAlert,
+} from '../templates/sendStaffArrivalAlert';
 
 const { __state } = (await import('@/lib/db')) as unknown as {
   __state: {
@@ -246,5 +250,37 @@ describe('sendStaffArrivalAlerts', () => {
     expect(calls()[0]![0]).toMatchObject({
       parameters: ['رنا', 'وصلت المريضة Sara Khalil لموعدها الساعة 10:00.'],
     });
+  });
+});
+
+describe('staff test WhatsApp (P65 #2)', () => {
+  beforeEach(() => {
+    enqueueMock.mockClear();
+    __state.approved = { AR: true, EN: true };
+    __state.shape = ['patientName', 'customText'];
+  });
+
+  it('sends one test through the same frame + queue as the real alert', async () => {
+    __state.patient = RANA;
+    const out = await sendStaffTestAlert('th-rana');
+    expect(out.kind).toBe('QUEUED');
+    expect(calls()).toHaveLength(1);
+    const job = calls()[0]![0];
+    expect(job.templateName).toBe('clinic_custom_message');
+    expect(job.recipientPhone).toBe(RANA.phone);
+    expect(job.recipientUserId).toBe('th-rana');
+    expect((job.parameters as string[])[0]).toBe('رنا');
+  });
+
+  it('reports a missing phone instead of skipping silently', async () => {
+    __state.patient = NO_PHONE;
+    expect((await sendStaffTestAlert('th-nophone')).kind).toBe('NO_PHONE');
+    expect(calls()).toHaveLength(0);
+  });
+
+  it('reports an unapproved template', async () => {
+    __state.patient = HEBA_EN;
+    __state.approved = { AR: true, EN: false };
+    expect((await sendStaffTestAlert('th-heba')).kind).toBe('NOT_APPROVED');
   });
 });

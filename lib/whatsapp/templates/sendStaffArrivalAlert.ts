@@ -232,3 +232,56 @@ export async function sendStaffArrivalAlerts(args: ComposeArgs): Promise<SendOut
   }
   return outcomes;
 }
+
+/** Pure: the test-message `{{2}}` text in the clinician's language (P65 #2). */
+export function buildStaffTestText(language: LanguagePref): string {
+  return language === 'AR'
+    ? 'رسالة تجريبية من المركز الأول: على هذا الرقم ستصلك تنبيهات وصول مرضاك.'
+    : 'Test message from The One: your patient-arrival alerts will reach you on this number.';
+}
+
+export type StaffTestOutcome =
+  | { kind: 'QUEUED'; jobId: string | null }
+  | { kind: 'NO_PHONE' }
+  | { kind: 'NOT_APPROVED' }
+  | { kind: 'NOT_FOUND' };
+
+/**
+ * P65 #2 — «المعالجين ما بيوصلهم إشي». The arrival alert skips a clinician
+ * with no phone SILENTLY (owner rule), so the clinic could not tell "no
+ * number" from "broken". This sends ONE test through the exact same frame,
+ * template and outbound queue the real alert uses, so an arrived test proves
+ * the real alert will arrive too. Bypasses silent mode like the alert does
+ * (internal staff traffic). The caller audits.
+ */
+export async function sendStaffTestAlert(staffId: string): Promise<StaffTestOutcome> {
+  const staff = await db.user.findUnique({
+    where: { id: staffId },
+    select: STAFF_RECIPIENT_SELECT,
+  });
+  if (!staff || staff.deletedAt) return { kind: 'NOT_FOUND' };
+  if (!staff.phone) return { kind: 'NO_PHONE' };
+  const lang = staff.languagePref;
+  if (!(await isTemplateApproved(CUSTOM_MESSAGE_TEMPLATE, lang))) return { kind: 'NOT_APPROVED' };
+  const shape = await resolveTemplateShape(CUSTOM_MESSAGE_TEMPLATE, lang);
+  if (!shape) return { kind: 'NOT_APPROVED' };
+  const jobId = await enqueueWhatsappOutbound({
+    kind: 'template',
+    templateName: CUSTOM_MESSAGE_TEMPLATE,
+    language: lang,
+    parameters: buildParamsFromShape(shape, {
+      patientName: userFirstName(staff),
+      customText: normalizeCustomText(buildStaffTestText(lang)),
+      therapistName: '',
+      date: '',
+      time: '',
+      dayName: '',
+    }),
+    recipientPhone: staff.phone,
+    recipientUserId: staff.id,
+    appointmentId: null,
+    source: 'queue',
+    sentById: null,
+  });
+  return { kind: 'QUEUED', jobId: jobId ?? null };
+}

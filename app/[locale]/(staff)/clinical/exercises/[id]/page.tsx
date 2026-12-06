@@ -1,6 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 
+import { BackButton } from '@/components/navigation/BackButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
@@ -29,6 +30,8 @@ export default async function ExerciseDetailPage({
 
   return (
     <section className="mx-auto max-w-3xl space-y-6 p-6">
+      {/* P65 #1 — back to the exercise library. */}
+      <BackButton fallbackHref="/clinical/exercises" />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">

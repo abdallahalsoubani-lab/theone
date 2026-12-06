@@ -29,6 +29,11 @@ import {
 export interface ConflictCheckInput {
   /** When updating an existing appointment, exclude it from overlap calc. */
   appointmentId?: string;
+  /** P65 #4 — editing a patient's whole day at once: the sibling rows being
+   *  saved in the same batch are moving too, so their STORED slots must not
+   *  block each other (their NEW slots are checked against each other by the
+   *  batch schema's internal-overlap rule). */
+  excludeAppointmentIds?: string[];
   /** Null/absent for a patient-less EVENT (July #8 part 2) — skips the
    *  patient-overlap check. */
   patientId?: string | null;
@@ -160,6 +165,13 @@ export async function checkConflicts(
   const therapistIds = [...new Set(input.therapistIds)];
   // Every patient on the booking — the scalar (SESSION/STRETCHING) plus the
   // GROUP membership set (R-22, Prompt 42). Each runs the overlap check.
+  // The row itself + any sibling rows saved in the same batch (P65 #4).
+  const excludeIds = [
+    ...new Set([
+      ...(input.appointmentId ? [input.appointmentId] : []),
+      ...(input.excludeAppointmentIds ?? []),
+    ]),
+  ];
   const patientIdsToCheck = [
     ...new Set([...(input.patientId ? [input.patientId] : []), ...(input.patientIds ?? [])]),
   ];
@@ -180,7 +192,7 @@ export async function checkConflicts(
       scope: { therapistId },
       startsAt: input.startsAt,
       endsAt,
-      excludeId: input.appointmentId,
+      excludeIds,
     });
     for (const a of overlaps) {
       conflicts.push({
@@ -200,7 +212,7 @@ export async function checkConflicts(
       scope: { patientId: pid },
       startsAt: input.startsAt,
       endsAt,
-      excludeId: input.appointmentId,
+      excludeIds,
     });
     for (const a of patientOverlaps) {
       conflicts.push({ kind: 'PATIENT_OVERLAP', appointment: a, patient: personFor(pid) });
@@ -266,7 +278,7 @@ export async function checkConflicts(
       roomId: input.roomId,
       startsAt: input.startsAt,
       endsAt,
-      excludeId: input.appointmentId,
+      excludeIds,
     });
     if (blocker) {
       const room = await db.room.findUnique({
@@ -293,7 +305,7 @@ export async function checkConflicts(
         roomId: input.roomId,
         startsAt: input.startsAt,
         endsAt,
-        excludeId: input.appointmentId,
+        excludeIds,
       });
       if (used >= room.bedCount) {
         conflicts.push({
@@ -319,7 +331,7 @@ async function findRoomBlockingEvent(args: {
   roomId: string;
   startsAt: Date;
   endsAt: Date;
-  excludeId?: string;
+  excludeIds?: string[];
 }): Promise<AppointmentSummary | null> {
   const windowStart = new Date(args.startsAt.getTime() - 12 * 60 * 60 * 1000);
   const windowEnd = new Date(args.endsAt.getTime() + 12 * 60 * 60 * 1000);
@@ -330,7 +342,7 @@ async function findRoomBlockingEvent(args: {
       appointmentType: AppointmentType.EVENT,
       status: { in: ACTIVE_STATUSES },
       startsAt: { gte: windowStart, lte: windowEnd },
-      ...(args.excludeId ? { id: { not: args.excludeId } } : {}),
+      ...(args.excludeIds && args.excludeIds.length > 0 ? { id: { notIn: args.excludeIds } } : {}),
     },
     include: {
       patient: { select: { id: true, fullNameEn: true, fullNameAr: true } },
@@ -369,7 +381,7 @@ async function countOverlappingStretching(args: {
   roomId: string;
   startsAt: Date;
   endsAt: Date;
-  excludeId?: string;
+  excludeIds?: string[];
 }): Promise<number> {
   const windowStart = new Date(args.startsAt.getTime() - 12 * 60 * 60 * 1000);
   const windowEnd = new Date(args.endsAt.getTime() + 12 * 60 * 60 * 1000);
@@ -380,7 +392,7 @@ async function countOverlappingStretching(args: {
       appointmentType: AppointmentType.STRETCHING,
       status: { in: ACTIVE_STATUSES },
       startsAt: { gte: windowStart, lte: windowEnd },
-      ...(args.excludeId ? { id: { not: args.excludeId } } : {}),
+      ...(args.excludeIds && args.excludeIds.length > 0 ? { id: { notIn: args.excludeIds } } : {}),
     },
     select: { startsAt: true, durationMinutes: true },
   });
@@ -398,7 +410,7 @@ async function findOverlappingAppointments(args: {
   scope: { therapistId: string } | { patientId: string };
   startsAt: Date;
   endsAt: Date;
-  excludeId?: string;
+  excludeIds?: string[];
 }): Promise<AppointmentSummary[]> {
   // Two appointments overlap iff: a.startsAt < b.endsAt AND a.endsAt > b.startsAt.
   // Prisma can't express "computed endsAt" in a where clause without a raw
@@ -425,7 +437,7 @@ async function findOverlappingAppointments(args: {
       ...scopeWhere,
       status: { in: ACTIVE_STATUSES },
       startsAt: { gte: windowStart, lte: windowEnd },
-      ...(args.excludeId ? { id: { not: args.excludeId } } : {}),
+      ...(args.excludeIds && args.excludeIds.length > 0 ? { id: { notIn: args.excludeIds } } : {}),
     },
     include: {
       patient: { select: { id: true, fullNameEn: true, fullNameAr: true } },

@@ -35,8 +35,17 @@ import type {
   AppointmentChangeTherapistParsed,
   AppointmentCreateInput,
   AppointmentRescheduleParsed,
+  PatientDayEditParsed,
   SeriesBatchCreateInput,
 } from './schemas';
+import {
+  diffDayRow,
+  EDITABLE_DAY_STATUSES,
+  EDITABLE_DAY_TYPES,
+  isChanged,
+  type PatientDayRow,
+  type RowChange,
+} from './patient-day';
 import { selectSeriesOccurrences } from './series';
 import { canTransition, permissionForTransition, STATUS_ERRORS } from './status';
 
@@ -1369,6 +1378,238 @@ export const createSeriesBatch = withAudit<
     });
 
     return { seriesId, appointmentIds };
+  },
+);
+
+// ─── P65 #4 — edit a patient's day (one row or several, no cancelling) ───
+
+export interface PatientDayEditResult {
+  patientId: string;
+  changedIds: string[];
+  conflictsOverridden: boolean;
+  changes: Array<{ id: string; before: PatientDayRow; after: PatientDayRow }>;
+}
+
+/**
+ * Save the edited rows of a patient's day (see ./patient-day). Rules:
+ *  - every row must be an existing SCHEDULED/CONFIRMED SESSION/STRETCHING
+ *    appointment of ONE patient;
+ *  - only CHANGED rows are validated + written — an untouched row (even one
+ *    booked earlier with an override) never blocks the save;
+ *  - each changed row runs the full conflict engine with the sibling rows
+ *    excluded (their NEW slots are checked against each other by the
+ *    schema), so a reorder inside the day is possible;
+ *  - hard-blocked conflicts always abort; soft ones abort unless
+ *    `overrideConflicts` (the action checks appointments.override_conflict);
+ *  - all-or-nothing in one transaction; the failing rows + their conflicts
+ *    ride in `details.rowConflicts` so the editor marks exactly those rows.
+ * Side effects mirror the single paths: reminders resync for the old + new
+ * days, ONE reschedule message for the day (earliest moved row — a series
+ * is one message, Prompt 48), assigned/removed notifications to clinicians.
+ */
+export const updatePatientDay = withAudit<[PatientDayEditParsed], PatientDayEditResult>(
+  {
+    entityType: 'Appointment',
+    action: AuditAction.UPDATE,
+    extractEntityId: (args) => args[0].rows[0]!.id,
+    extractAfter: (result) => ({
+      event: result.conflictsOverridden ? 'OVERRIDE_CONFLICT' : 'PATIENT_DAY_EDITED',
+      patientId: result.patientId,
+      changes: result.changes as unknown as Record<string, unknown>[],
+    }),
+  },
+  async function updatePatientDayInner(input): Promise<PatientDayEditResult> {
+    const session = await auth();
+    if (!session?.user?.id) throw new AppointmentError(unauthenticated);
+    const ids = input.rows.map((r) => r.id);
+
+    const stored = await db.appointment.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        patientId: true,
+        status: true,
+        appointmentType: true,
+        startsAt: true,
+        durationMinutes: true,
+        roomId: true,
+        patient: { select: { fullNameEn: true } },
+        therapists: { select: { therapistId: true } },
+      },
+    });
+    const byId = new Map(stored.map((a) => [a.id, a]));
+    const patientIds = new Set(stored.map((a) => a.patientId));
+    const editable = stored.every(
+      (a) =>
+        (EDITABLE_DAY_STATUSES as AppointmentStatus[]).includes(a.status) &&
+        (EDITABLE_DAY_TYPES as AppointmentType[]).includes(a.appointmentType),
+    );
+    const patientId = stored[0]?.patientId ?? null;
+    if (stored.length !== ids.length || patientIds.size !== 1 || !patientId || !editable) {
+      throw new AppointmentError({
+        code: 'PATIENT_DAY_NOT_EDITABLE',
+        message_en:
+          'These appointments changed in the meantime (started, cancelled or moved). Reopen the editor.',
+        message_ar:
+          'تغيّرت هذه المواعيد في هذه الأثناء (بدأت أو أُلغيت أو نُقلت). أعد فتح التعديل.',
+      });
+    }
+
+    const edits: Array<{
+      index: number;
+      before: PatientDayRow;
+      after: PatientDayRow;
+      change: RowChange;
+    }> = [];
+    input.rows.forEach((row, index) => {
+      const a = byId.get(row.id)!;
+      const before: PatientDayRow = {
+        id: a.id,
+        startsAt: a.startsAt,
+        durationMinutes: a.durationMinutes,
+        appointmentType: a.appointmentType as PatientDayRow['appointmentType'],
+        therapistIds: a.therapists.map((t) => t.therapistId),
+        roomId: a.roomId,
+      };
+      const after: PatientDayRow = {
+        id: row.id,
+        startsAt: row.startsAt,
+        durationMinutes: row.durationMinutes,
+        appointmentType: row.appointmentType,
+        therapistIds: [...new Set(row.therapistIds)],
+        roomId: row.roomId,
+      };
+      const change = diffDayRow(before, { ...after, roomId: row.roomId });
+      if (isChanged(change)) edits.push({ index, before, after, change });
+    });
+    if (edits.length === 0) {
+      return { patientId, changedIds: [], conflictsOverridden: false, changes: [] };
+    }
+
+    const rowConflicts: Record<number, Conflict[]> = {};
+    let anyHard = false;
+    for (const e of edits) {
+      if (e.change.startChanged && isStartInPast(e.after.startsAt)) {
+        throw new AppointmentError({
+          code: 'SERIES_ROW_IN_PAST',
+          message_en: `Row ${e.index + 1} starts in the past. Pick a current or future time.`,
+          message_ar: `الصف رقم ${e.index + 1} يبدأ في وقت مضى. اختر وقتاً حالياً أو مستقبلياً.`,
+          details: { rowIndex: e.index },
+        });
+      }
+      const result = await checkConflicts({
+        appointmentId: e.after.id,
+        excludeAppointmentIds: ids,
+        patientId,
+        therapistIds: e.after.therapistIds,
+        startsAt: e.after.startsAt,
+        durationMinutes: e.after.durationMinutes,
+        appointmentType: e.after.appointmentType,
+        roomId: e.after.roomId,
+      });
+      if (!result.ok) {
+        rowConflicts[e.index] = result.conflicts;
+        if (hasHardBlockedConflict(result.conflicts)) anyHard = true;
+      }
+    }
+    const failing = Object.keys(rowConflicts).map(Number);
+    if (failing.length > 0 && (anyHard || !input.overrideConflicts)) {
+      const first = failing[0]!;
+      throw new AppointmentError({
+        code: 'SERIES_ROW_CONFLICT',
+        message_en: `Row ${first + 1} conflicts — fix it before saving.`,
+        message_ar: `الصف رقم ${first + 1} يتعارض — عدّله قبل الحفظ.`,
+        details: {
+          rowIndex: first,
+          conflicts: rowConflicts[first] as unknown as Record<string, unknown>,
+          rowConflicts: rowConflicts as unknown as Record<string, unknown>,
+          overridable: !anyHard,
+        },
+      });
+    }
+    const conflictsOverridden = failing.length > 0;
+
+    await db.$transaction(async (tx) => {
+      for (const e of edits) {
+        await tx.appointment.update({
+          where: { id: e.after.id },
+          data: {
+            startsAt: e.after.startsAt,
+            durationMinutes: e.after.durationMinutes,
+            appointmentType: e.after.appointmentType,
+            roomId: e.after.roomId,
+          },
+        });
+        if (e.change.addedTherapists.length > 0 || e.change.removedTherapists.length > 0) {
+          await setAppointmentTherapistsTx(tx, e.after.id, e.after.therapistIds);
+        }
+        for (const therapistId of e.change.addedTherapists) {
+          await addCareTeamMemberTx(tx, patientId, therapistId, session.user!.id!);
+        }
+      }
+    });
+
+    // Reminders + auto-complete follow the new slots; the per-day dedup
+    // (P53) is recomputed for every day a row left or landed on.
+    const moved = edits.filter((e) => e.change.startChanged);
+    for (const e of moved) {
+      await cancelAppointmentReminder(e.after.id);
+      await cancelAutoCompleteSession(e.after.id);
+    }
+    if (moved.length > 0) {
+      const config = await getReminderConfig();
+      await resyncPatientDayReminders({
+        patientId,
+        instants: moved.flatMap((e) => [e.before.startsAt, e.after.startsAt]),
+        config,
+      }).catch((err: unknown) => {
+        console.error('[appointments.patientDay] reminder resync failed', err);
+      });
+      // ONE reschedule message for the day — the earliest moved row.
+      const earliest = moved.reduce((a, b) =>
+        a.after.startsAt.getTime() <= b.after.startsAt.getTime() ? a : b,
+      );
+      await recordDispatchEvent({
+        appointmentId: earliest.after.id,
+        patientId,
+        startsAt: earliest.after.startsAt,
+        type: 'RESCHEDULE',
+      }).catch((err: unknown) => {
+        console.error('[appointments.patientDay] dispatch record failed', err);
+      });
+    }
+
+    // Clinicians added to / removed from a row hear about it (same in-app
+    // notifications as "Manage therapists"). Fire-and-forget.
+    const { createNotification } = await import('@/lib/notifications/actions');
+    const tz = await getClinicTimeZone();
+    const patientName = byId.get(edits[0]!.after.id)?.patient?.fullNameEn ?? '';
+    for (const e of edits) {
+      const date = clinicDateKey(e.after.startsAt, tz);
+      const notify = (
+        recipientId: string,
+        type: 'APPOINTMENT_THERAPIST_ASSIGNED' | 'APPOINTMENT_THERAPIST_REMOVED',
+      ) =>
+        void createNotification({
+          recipientId,
+          type,
+          params: { patientName, date },
+          linkPath: `/therapist/calendar`,
+          relatedEntityType: 'Appointment',
+          relatedEntityId: e.after.id,
+        }).catch((err: unknown) => {
+          console.error('[appointments.patientDay] notification failed', err);
+        });
+      for (const id of e.change.removedTherapists) notify(id, 'APPOINTMENT_THERAPIST_REMOVED');
+      for (const id of e.change.addedTherapists) notify(id, 'APPOINTMENT_THERAPIST_ASSIGNED');
+    }
+
+    return {
+      patientId,
+      changedIds: edits.map((e) => e.after.id),
+      conflictsOverridden,
+      changes: edits.map((e) => ({ id: e.after.id, before: e.before, after: e.after })),
+    };
   },
 );
 

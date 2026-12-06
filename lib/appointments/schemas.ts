@@ -215,31 +215,60 @@ export type BatchRowType = (typeof BATCH_ROW_TYPES)[number];
  *  booked. Per-row type rules are the SAME as the single modal's
  *  (appointmentCreateSchema): SESSION ≥1 therapist; STRETCHING zero
  *  therapists (room + beds); room required for both. */
-export const batchRowSchema = z
-  .object({
-    startsAt: z.coerce.date(),
-    /** Floor = the calendar's 15-minute resize/step unit (Prompt 26). */
-    durationMinutes: z
-      .number()
-      .int()
-      .min(RESIZE_MIN_MINUTES)
-      .max(8 * 60),
-    appointmentType: z.enum(BATCH_ROW_TYPES).default(AppointmentType.SESSION),
-    therapistIds: z.array(z.string().min(1)).max(10).default([]),
-    // Room required — consistent with single SESSION/STRETCHING booking
-    // (QA retest #7/#13; STRETCHING is room-based).
-    roomId: z.string().min(1),
-  })
-  .superRefine((row, ctx) => {
-    const issue = (path: string, message: string) =>
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
-    if (row.appointmentType === AppointmentType.SESSION && row.therapistIds.length < 1) {
-      issue('therapistIds', 'therapistRequired');
+const batchRowObject = z.object({
+  startsAt: z.coerce.date(),
+  /** Floor = the calendar's 15-minute resize/step unit (Prompt 26). */
+  durationMinutes: z
+    .number()
+    .int()
+    .min(RESIZE_MIN_MINUTES)
+    .max(8 * 60),
+  appointmentType: z.enum(BATCH_ROW_TYPES).default(AppointmentType.SESSION),
+  therapistIds: z.array(z.string().min(1)).max(10).default([]),
+  // Room required — consistent with single SESSION/STRETCHING booking
+  // (QA retest #7/#13; STRETCHING is room-based).
+  roomId: z.string().min(1),
+});
+
+function refineBatchRow(row: z.infer<typeof batchRowObject>, ctx: z.RefinementCtx): void {
+  const issue = (path: string, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (row.appointmentType === AppointmentType.SESSION && row.therapistIds.length < 1) {
+    issue('therapistIds', 'therapistRequired');
+  }
+  if (row.appointmentType === AppointmentType.STRETCHING && row.therapistIds.length > 0) {
+    issue('therapistIds', 'stretchingNoTherapist');
+  }
+}
+
+export const batchRowSchema = batchRowObject.superRefine(refineBatchRow);
+
+/**
+ * Same-patient overlap INSIDE a set of rows (duration-aware) — the Prompt 42
+ * total-block applied to the rows themselves. The conflict engine can't see
+ * not-yet-saved siblings, so this refine is the authority for batch-internal
+ * overlaps; the engine covers overlaps vs. existing rows. Flags the LATER row.
+ */
+function refineNoInternalOverlap(
+  rows: ReadonlyArray<{ startsAt: Date; durationMinutes: number }>,
+  ctx: z.RefinementCtx,
+): void {
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const a = rows[i]!;
+      const b = rows[j]!;
+      const aEnd = a.startsAt.getTime() + a.durationMinutes * 60_000;
+      const bEnd = b.startsAt.getTime() + b.durationMinutes * 60_000;
+      if (a.startsAt.getTime() < bEnd && b.startsAt.getTime() < aEnd) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['rows', j],
+          message: 'overlappingRows',
+        });
+      }
     }
-    if (row.appointmentType === AppointmentType.STRETCHING && row.therapistIds.length > 0) {
-      issue('therapistIds', 'stretchingNoTherapist');
-    }
-  });
+  }
+}
 
 export type BatchRowInput = z.infer<typeof batchRowSchema>;
 
@@ -264,28 +293,39 @@ export const seriesBatchCreateSchema = z
         seen.set(key, i);
       }
     });
-    // Same-patient overlap INSIDE the batch (duration-aware) — the Prompt 42
-    // total-block applied to the rows themselves. The conflict engine can't
-    // see not-yet-inserted siblings, so this refine is the authority for
-    // batch-internal overlaps; the engine covers overlaps vs. existing rows.
-    for (let i = 0; i < data.rows.length; i++) {
-      for (let j = i + 1; j < data.rows.length; j++) {
-        const a = data.rows[i]!;
-        const b = data.rows[j]!;
-        const aEnd = a.startsAt.getTime() + a.durationMinutes * 60_000;
-        const bEnd = b.startsAt.getTime() + b.durationMinutes * 60_000;
-        if (a.startsAt.getTime() < bEnd && b.startsAt.getTime() < aEnd) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['rows', j],
-            message: 'overlappingRows',
-          });
-        }
-      }
-    }
+    refineNoInternalOverlap(data.rows, ctx);
   });
 
 export type SeriesBatchCreateInput = z.infer<typeof seriesBatchCreateSchema>;
+
+/**
+ * P65 #4 — edit a patient's appointments for one day together
+ * («بدي أعدّل موعد لحاله بدون ما ألغي الباقي»). Each row is an EXISTING
+ * appointment (its id) with its new start / duration / type / clinicians /
+ * room. Saving them together is what makes a reorder possible: moving the
+ * 10:00 session to 11:00 and the 11:00 one to 10:00 can't be done one at a
+ * time (each single move overlaps the other — PATIENT_OVERLAP is
+ * hard-blocked), but the set is valid as a whole. Per-row rules are the
+ * batch's; rows the user didn't touch are saved untouched.
+ */
+export const patientDayEditSchema = z
+  .object({
+    rows: z
+      .array(batchRowObject.extend({ id: z.string().min(1) }).superRefine(refineBatchRow))
+      .min(1)
+      .max(MAX_BATCH_ROWS),
+    overrideConflicts: z.boolean().default(false),
+  })
+  .superRefine((data, ctx) => {
+    const ids = data.rows.map((r) => r.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rows'], message: 'duplicateRow' });
+    }
+    refineNoInternalOverlap(data.rows, ctx);
+  });
+
+export type PatientDayEditInput = z.input<typeof patientDayEditSchema>;
+export type PatientDayEditParsed = z.infer<typeof patientDayEditSchema>;
 
 // ─── P52 — new-patient quick-add booking (create patient + intake link +
 //     appointment, atomically) ─────────────────────────────────────────────

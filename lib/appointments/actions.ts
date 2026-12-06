@@ -13,14 +13,17 @@ import {
   appointmentCreateSchema,
   appointmentRescheduleSchema,
   appointmentStatusSchema,
+  patientDayEditSchema,
   seriesBatchCreateSchema,
   type AppointmentCancelInput,
   type AppointmentChangeTherapistInput,
   type AppointmentCreateInput,
   type AppointmentRescheduleInput,
   type AppointmentStatusInput,
+  type PatientDayEditInput,
   type SeriesBatchCreateInput,
 } from './schemas';
+import { getPatientDayForEdit, type PatientDay } from './patient-day';
 import {
   createNewPatientBooking,
   NewPatientBookingError,
@@ -39,6 +42,7 @@ import {
   previewSeriesBatch,
   rescheduleAppointment,
   updateAppointmentStatus,
+  updatePatientDay,
   type BatchRowPreview,
   type TherapistAvailabilityRow,
 } from './services';
@@ -294,6 +298,41 @@ export async function updateStatusAction(
     const data = await updateAppointmentStatus(parsed.data);
     revalidate();
     return ok(data);
+  } catch (err) {
+    return fail(appointmentToLocalized(err));
+  }
+}
+
+/**
+ * P65 #4 — load the patient's editable appointments for the anchor's clinic
+ * day (the "Edit the patient's day" editor). Read-only; same permission as
+ * the edit itself.
+ */
+export async function loadPatientDayAction(
+  appointmentId: string,
+): Promise<Result<PatientDay | null>> {
+  await requirePermission('appointments.update');
+  try {
+    return ok(await getPatientDayForEdit(appointmentId));
+  } catch (err) {
+    return fail(appointmentToLocalized(err));
+  }
+}
+
+/** P65 #4 — save the edited rows of a patient's day (one transaction). */
+export async function updatePatientDayAction(
+  input: PatientDayEditInput,
+): Promise<Result<{ changedIds: string[]; conflictsOverridden: boolean }>> {
+  await requirePermission('appointments.update');
+  const parsed = patientDayEditSchema.safeParse(input);
+  if (!parsed.success) return fail(appointmentToLocalized(parsed.error));
+  if (parsed.data.overrideConflicts) {
+    await requirePermission('appointments.override_conflict');
+  }
+  try {
+    const data = await updatePatientDay(parsed.data);
+    revalidate();
+    return ok({ changedIds: data.changedIds, conflictsOverridden: data.conflictsOverridden });
   } catch (err) {
     return fail(appointmentToLocalized(err));
   }

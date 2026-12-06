@@ -45,6 +45,7 @@ import { resourcesForView } from './resourcesForView';
 import { CALENDAR_SLOTS_PER_GROUP, CALENDAR_STEP_MINUTES } from './slotConfig';
 import {
   assignTherapistTints,
+  chipTintStyle,
   resolveTint,
   TherapistTintContext,
   useTherapistTint,
@@ -106,11 +107,6 @@ interface AppointmentEvent extends RbcEvent {
   // but carry no underlying appointment.
   appointment?: CalendarAppointment;
 }
-
-/** Statuses that should keep the therapist tint. Terminal statuses
- *  (cancelled, completed, no-show, in-progress) carry their own
- *  meaning-bearing color from calendar.css and must override. */
-const TINT_STATUSES = new Set(['SCHEDULED', 'CONFIRMED']);
 
 /**
  * Secretary's primary calendar view (Prompt 7 §4.4).
@@ -316,6 +312,15 @@ export function SecretaryCalendar({
             // lanes to merge): hide it there.
             onDayLayoutChange={resources.length > 0 ? changeDayLayout : undefined}
           />
+          <ClinicianLegend
+            appointments={appointments}
+            locale={locale}
+            label={t('clinicianLegend')}
+            // Desktop day-lanes already show each colour in the column header;
+            // everywhere else (phone, week/month/agenda, merged day) the
+            // legend is the only key to the colours.
+            desktopHidden={view === Views.DAY && dayLayout === 'lanes' && resources.length > 0}
+          />
           <div className={cn('h-[calc(100vh-16rem)] min-h-[640px]')}>
             <DnDCalendar
               localizer={localizer}
@@ -424,12 +429,10 @@ export function SecretaryCalendar({
                 const base: { className: string; style?: React.CSSProperties } = {
                   className: `rbc-event-status-${event.status ?? 'leave'}${compact}`,
                 };
-                if (event.status && TINT_STATUSES.has(event.status)) {
-                  const tint = therapistTint(event.resourceId);
-                  base.style = {
-                    backgroundColor: tint.bg,
-                    borderColor: tint.border,
-                  };
+                // P65 #3 — every appointment keeps its clinician colour in
+                // every status; the status itself is a CSS class modifier.
+                if (event.appointment) {
+                  base.style = chipTintStyle(therapistTint(event.resourceId), event.status);
                 }
                 return base;
               }}
@@ -470,6 +473,53 @@ export function SecretaryCalendar({
         </div>
       </TooltipProvider>
     </TherapistTintContext.Provider>
+  );
+}
+
+/**
+ * Colour key (P65 #3): one swatch + name per clinician that has a booking in
+ * the loaded range, in tint order. On a phone the chip dot is hidden and the
+ * lane headers scroll away, so this strip is what maps a colour to a person.
+ */
+function ClinicianLegend({
+  appointments,
+  locale,
+  label,
+  desktopHidden,
+}: {
+  appointments: CalendarAppointment[];
+  locale: string;
+  label: string;
+  desktopHidden: boolean;
+}) {
+  const tintFor = useTherapistTint();
+  const people = new Map<string, string>();
+  for (const a of appointments) {
+    for (const th of a.therapists) {
+      if (!people.has(th.id)) people.set(th.id, locale === 'ar' ? th.fullNameAr : th.fullNameEn);
+    }
+  }
+  if (people.size < 2) return null;
+  const entries = [...people.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return (
+    <ul
+      aria-label={label}
+      className={cn(
+        'flex flex-wrap gap-x-3 gap-y-1 text-xs text-brand-text',
+        desktopHidden && 'sm:hidden',
+      )}
+    >
+      {entries.map(([id, name]) => (
+        <li key={id} className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="h-3 w-3 shrink-0 rounded-sm"
+            style={{ backgroundColor: tintFor(id).swatch }}
+          />
+          <span>{name}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

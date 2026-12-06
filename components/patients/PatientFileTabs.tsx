@@ -12,21 +12,28 @@ import {
   User,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-type TabKey =
-  | 'profile'
-  | 'intake'
-  | 'appointments'
-  | 'plan'
-  | 'notes'
-  | 'home'
-  | 'pediatric'
-  | 'documents'
-  | 'timeline'
-  | 'activity';
+const TAB_KEYS = [
+  'profile',
+  'intake',
+  'appointments',
+  'plan',
+  'notes',
+  'home',
+  'pediatric',
+  'documents',
+  'timeline',
+  'activity',
+] as const;
+type TabKey = (typeof TAB_KEYS)[number];
+
+function isTabKey(v: string | null): v is TabKey {
+  return v !== null && (TAB_KEYS as readonly string[]).includes(v);
+}
 
 interface Props {
   defaultTab?: TabKey;
@@ -64,6 +71,25 @@ export function PatientFileTabs({
 }: Props) {
   const t = useTranslations('patients.file');
   const locale = useLocale();
+  // P65 #1 — the open tab lives in `?tab=` so every "back to the patient
+  // file" (and the browser's own Back) returns to the tab the user left
+  // instead of always opening Profile. `history.replaceState` updates the
+  // URL without a server round-trip or a new history entry (Next ≥14.1
+  // keeps useSearchParams in sync with it).
+  const searchParams = useSearchParams();
+  const fromUrl = searchParams.get('tab');
+  const [tab, setTab] = useState<TabKey>(isTabKey(fromUrl) ? fromUrl : defaultTab);
+  const changeTab = (next: string) => {
+    if (!isTabKey(next)) return;
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', next);
+    window.history.replaceState(window.history.state, '', url);
+  };
+  // A `?tab=` for a tab this viewer doesn't get (pediatric / documents are
+  // conditional) would render an empty panel — show Profile instead.
+  const shown: TabKey =
+    (tab === 'pediatric' && !pediatric) || (tab === 'documents' && !documents) ? 'profile' : tab;
 
   return (
     // `dir` is required on the Radix root: Radix does not read the DOM's
@@ -71,7 +97,7 @@ export function PatientFileTabs({
     // across the tab strip) stays LTR on /ar even though the CSS flow is
     // already RTL (QA Prompt-22 §7.6). Shared by all staff roles' patient
     // files, so one prop covers Secretary/Doctor/Therapist tab sets.
-    <Tabs defaultValue={defaultTab} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+    <Tabs value={shown} onValueChange={changeTab} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       {/* `wrap` = real flex + flex-wrap + auto height on the base TabsList,
           so the ~10 tabs flow onto multiple rows instead of overflowing/
           overlapping inside the default 40px inline row. Logical

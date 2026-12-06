@@ -331,8 +331,12 @@ export function PatientForm(props: Props) {
             ) : null}
 
             <div className="flex items-center justify-end gap-2">
+              {/* P65 #1 — cancelling an EDIT returns to the patient (it used to
+                  drop the user on the list); a create returns to the list. */}
               <Button asChild variant="outline" type="button">
-                <Link href={basePath}>{tCommon('cancel')}</Link>
+                <Link href={isEdit ? `${basePath}/${props.initial.id}` : basePath}>
+                  {tCommon('cancel')}
+                </Link>
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 {t('submit')}

@@ -2,6 +2,7 @@ import { CustomQuestionAppliesTo, IntakeType } from '@prisma/client';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 
+import { BackButton } from '@/components/navigation/BackButton';
 import { SubmissionReviewActions } from '@/components/intake-submissions/SubmissionReviewActions';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -124,6 +125,8 @@ export default async function IntakeSubmissionDetailPage({
 
   return (
     <section className="mx-auto max-w-3xl space-y-6 p-6">
+      {/* P65 #1 — back to the submissions list (with its filters). */}
+      <BackButton fallbackHref="/secretary/intake-submissions" />
       <div className="flex items-center gap-3">
         <Badge variant={submission.type === IntakeType.ADULT ? 'default' : 'outline'}>
           {submission.type === IntakeType.ADULT ? t('typeAdult') : t('typeChild')}

@@ -2,7 +2,16 @@
 
 import { AppointmentStatus, UserRole } from '@prisma/client';
 import type { AppointmentType } from '@prisma/client';
-import { Check, CircleDot, ExternalLink, FileText, Pencil, UserCog, X } from 'lucide-react';
+import {
+  CalendarCog,
+  Check,
+  CircleDot,
+  ExternalLink,
+  FileText,
+  Pencil,
+  UserCog,
+  X,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -70,6 +79,9 @@ interface Props {
   viewerRole?: UserRole;
   onClose: () => void;
   onEdit?: () => void;
+  /** P65 #4 — opens the patient-day editor (time / type / clinician / room of
+   *  any of the patient's appointments that day, saved together). */
+  onEditDay?: () => void;
   /** Opens the change-therapist picker (Prompt 7b §4.6). The parent
    *  owns the modal state + the clinicians list. */
   onChangeTherapist?: () => void;
@@ -97,12 +109,14 @@ export function AppointmentSidePanel({
   viewerRole = UserRole.SECRETARY,
   onClose,
   onEdit,
+  onEditDay,
   onChangeTherapist,
   sessionStartGraceMinutes = 15,
   readOnly = false,
 }: Props) {
   const tStatus = useTranslations('appointments.status');
   const tActions = useTranslations('appointments.actions');
+  const tEditDay = useTranslations('calendar.editDay');
   const tSide = useTranslations('appointments.sidePanel');
   const tToasts = useTranslations('appointments.toasts');
   const router = useRouter();
@@ -292,6 +306,24 @@ export function AppointmentSidePanel({
             >
               <UserCog className="me-2 size-4" />
               {tActions('changeTherapist')}
+            </Button>
+          ) : null}
+          {/* P65 #4 — change type / clinician / slot of ONE appointment (or
+              reorder the day) without cancelling the patient's other ones. */}
+          {onEditDay &&
+          canChangeTherapist &&
+          (!appointment.appointmentType ||
+            appointment.appointmentType === 'SESSION' ||
+            appointment.appointmentType === 'STRETCHING') ? (
+            <Button
+              type="button"
+              className="w-full justify-start"
+              variant="outline"
+              disabled={pending}
+              onClick={onEditDay}
+            >
+              <CalendarCog className="me-2 size-4" />
+              {tEditDay('open')}
             </Button>
           ) : null}
           {/* Prompt 48 — precision reschedule (same states as the other

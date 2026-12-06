@@ -96,7 +96,7 @@ export function PediatricIntakeForm({
 
           <div className="sticky bottom-2 flex items-center justify-end gap-2 rounded-md border border-brand-border bg-brand-surface/95 p-3 backdrop-blur">
             <Button asChild variant="outline" type="button">
-              <Link href={`${basePath}/${patient.id}`}>{tCommon('cancel')}</Link>
+              <Link href={`${basePath}/${patient.id}?tab=intake`}>{tCommon('cancel')}</Link>
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {tCommon('save')}

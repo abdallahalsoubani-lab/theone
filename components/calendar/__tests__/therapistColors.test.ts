@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   assignTherapistTints,
+  chipTintStyle,
   NEUTRAL_TINT,
   resolveTint,
   THERAPIST_TINTS,
@@ -32,5 +33,28 @@ describe('therapist colours (P64 #7)', () => {
   it('paints synthetic lanes neutral', () => {
     const map = assignTherapistTints(['ca']);
     expect(resolveTint(map, '__stretching__', (x) => x.startsWith('__'))).toBe(NEUTRAL_TINT);
+  });
+});
+
+describe('chip tint per status (P65 #3)', () => {
+  const tint = THERAPIST_TINTS[0]!;
+
+  it('keeps the clinician colour for every non-alarm status', () => {
+    for (const status of ['SCHEDULED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED']) {
+      const style = chipTintStyle(tint, status);
+      expect(style.backgroundColor).toBe(tint.bg);
+      expect(style.borderInlineStart).toBe(`4px solid ${tint.swatch}`);
+    }
+  });
+
+  it('no-show keeps the clinician stripe but leaves the red wash to CSS', () => {
+    const style = chipTintStyle(tint, 'NO_SHOW');
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderInlineStart).toBe(`4px solid ${tint.swatch}`);
+  });
+
+  it('gives every clinician a unique solid swatch', () => {
+    const swatches = THERAPIST_TINTS.map((t) => t.swatch);
+    expect(new Set(swatches).size).toBe(swatches.length);
   });
 });

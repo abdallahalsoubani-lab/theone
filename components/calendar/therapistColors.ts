@@ -20,19 +20,24 @@ export interface TherapistTint {
   swatch: string;
 }
 
+// Order matters: clinicians get tints by rank, so neighbouring entries are
+// deliberately far apart on the colour wheel (P65 #3 — the first three used
+// to be blue / cyan / teal, which read as one colour on a phone). The fill is
+// strong enough to tell apart at chip size; the solid `swatch` also paints a
+// thick inline-start stripe on every chip (see `chipTintStyle`).
 export const THERAPIST_TINTS: ReadonlyArray<TherapistTint> = [
-  { bg: 'rgba(27, 73, 130, 0.12)', border: 'rgba(27, 73, 130, 0.55)', swatch: '#1b4982' }, // brand blue
-  { bg: 'rgba(61, 192, 217, 0.16)', border: 'rgba(61, 192, 217, 0.60)', swatch: '#3dc0d9' }, // brand cyan
-  { bg: 'rgba(30, 95, 88, 0.14)', border: 'rgba(30, 95, 88, 0.55)', swatch: '#1e5f58' }, // brand teal
-  { bg: 'rgba(124, 58, 237, 0.12)', border: 'rgba(124, 58, 237, 0.50)', swatch: '#7c3aed' }, // violet
-  { bg: 'rgba(217, 119, 6, 0.14)', border: 'rgba(217, 119, 6, 0.55)', swatch: '#d97706' }, // amber
-  { bg: 'rgba(219, 39, 119, 0.12)', border: 'rgba(219, 39, 119, 0.50)', swatch: '#db2777' }, // pink
-  { bg: 'rgba(5, 150, 105, 0.13)', border: 'rgba(5, 150, 105, 0.55)', swatch: '#059669' }, // emerald
-  { bg: 'rgba(79, 70, 229, 0.12)', border: 'rgba(79, 70, 229, 0.50)', swatch: '#4f46e5' }, // indigo
-  { bg: 'rgba(234, 88, 12, 0.12)', border: 'rgba(234, 88, 12, 0.55)', swatch: '#ea580c' }, // orange
-  { bg: 'rgba(101, 163, 13, 0.14)', border: 'rgba(101, 163, 13, 0.55)', swatch: '#65a30d' }, // lime
-  { bg: 'rgba(192, 38, 211, 0.11)', border: 'rgba(192, 38, 211, 0.50)', swatch: '#c026d3' }, // fuchsia
-  { bg: 'rgba(161, 98, 7, 0.13)', border: 'rgba(161, 98, 7, 0.55)', swatch: '#a16207' }, // bronze
+  { bg: 'rgba(37, 99, 235, 0.20)', border: 'rgba(37, 99, 235, 0.60)', swatch: '#2563eb' }, // blue
+  { bg: 'rgba(217, 119, 6, 0.22)', border: 'rgba(217, 119, 6, 0.65)', swatch: '#d97706' }, // amber
+  { bg: 'rgba(5, 150, 105, 0.20)', border: 'rgba(5, 150, 105, 0.60)', swatch: '#059669' }, // emerald
+  { bg: 'rgba(219, 39, 119, 0.18)', border: 'rgba(219, 39, 119, 0.60)', swatch: '#db2777' }, // pink
+  { bg: 'rgba(124, 58, 237, 0.18)', border: 'rgba(124, 58, 237, 0.60)', swatch: '#7c3aed' }, // violet
+  { bg: 'rgba(8, 145, 178, 0.20)', border: 'rgba(8, 145, 178, 0.60)', swatch: '#0891b2' }, // cyan
+  { bg: 'rgba(220, 38, 38, 0.16)', border: 'rgba(220, 38, 38, 0.55)', swatch: '#dc2626' }, // red
+  { bg: 'rgba(101, 163, 13, 0.22)', border: 'rgba(101, 163, 13, 0.65)', swatch: '#65a30d' }, // lime
+  { bg: 'rgba(30, 58, 138, 0.20)', border: 'rgba(30, 58, 138, 0.60)', swatch: '#1e3a8a' }, // navy
+  { bg: 'rgba(234, 88, 12, 0.20)', border: 'rgba(234, 88, 12, 0.60)', swatch: '#ea580c' }, // orange
+  { bg: 'rgba(192, 38, 211, 0.18)', border: 'rgba(192, 38, 211, 0.60)', swatch: '#c026d3' }, // fuchsia
+  { bg: 'rgba(15, 118, 110, 0.20)', border: 'rgba(15, 118, 110, 0.60)', swatch: '#0f766e' }, // teal
 ];
 
 /** Neutral tint for the synthetic lanes (stretching / other) — never a clinician colour. */
@@ -62,6 +67,27 @@ export function resolveTint(
 ): TherapistTint {
   if (isSynthetic(id)) return NEUTRAL_TINT;
   return tints.get(id) ?? hashTint(id);
+}
+
+/**
+ * Inline style for one calendar chip (P65 #3 — «الألوان مش واضحة ع الموبايل»).
+ *
+ * The clinician colour now survives EVERY status: it used to apply only to
+ * SCHEDULED / CONFIRMED, so once a session started (teal) or finished (grey)
+ * the day lost its colours. Status is carried by the `rbc-event-status-*`
+ * class instead (outline / fade / red wash in calendar.css), never by
+ * replacing the clinician colour. The thick inline-start stripe in the solid
+ * swatch is what keeps clinicians apart on a phone, where the dot is hidden.
+ * NO_SHOW keeps its red wash (an alarm, not a clinician cue) but still
+ * carries the clinician stripe.
+ */
+export function chipTintStyle(
+  tint: TherapistTint,
+  status: string | null | undefined,
+): { backgroundColor?: string; borderColor?: string; borderInlineStart: string } {
+  const stripe = `4px solid ${tint.swatch}`;
+  if (status === 'NO_SHOW') return { borderInlineStart: stripe };
+  return { backgroundColor: tint.bg, borderColor: tint.border, borderInlineStart: stripe };
 }
 
 export const TherapistTintContext = createContext<(id: string) => TherapistTint>(hashTint);

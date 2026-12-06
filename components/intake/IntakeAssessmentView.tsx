@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { Link } from '@/i18n/navigation';
+import { BackButton } from '@/components/navigation/BackButton';
 import { formatDateTime } from '@/lib/format/date';
 import { formatIntakeAnswer, EMPTY_ANSWER_DISPLAY } from '@/lib/intake/display';
 import type { IntakeAssessmentDetail } from '@/lib/intake/queries';
@@ -67,9 +67,8 @@ export async function IntakeAssessmentView({
   return (
     <section className="mx-auto max-w-3xl space-y-6 p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href={backHref as `/${string}`} className="text-sm text-brand-cyan hover:underline">
-          ← {t('backToFile')}
-        </Link>
+        {/* P65 #1 — back to the origin; fallback = the file's intake tab. */}
+        <BackButton fallbackHref={`${backHref}?tab=intake`}>{t('backToFile')}</BackButton>
         <Badge variant={isAdult ? 'default' : 'outline'}>
           {isAdult ? t('typeAdult') : t('typePediatric')}
         </Badge>

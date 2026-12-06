@@ -6,6 +6,8 @@ import { hashPassword } from '@/lib/auth/password';
 import { AUTH_ERRORS } from '@/lib/auth/result';
 import { db, toLocalizedError, type LocalizedError } from '@/lib/db';
 
+import { sendStaffTestAlert } from '@/lib/whatsapp/templates/sendStaffArrivalAlert';
+
 import { generateTempPassword } from '../temp-password';
 import { countActiveAdmins } from './queries';
 import type { UserCreateInput, UserUpdateInput } from './schemas';
@@ -242,6 +244,40 @@ export const forceResetPassword = withAudit<[string], ForceResetResult>(
       },
     });
     return { userId: id, tempPassword };
+  },
+);
+
+const staffNoPhone: LocalizedError = {
+  code: 'STAFF_NO_PHONE',
+  message_en: 'This staff member has no phone number — add one first, then send the test.',
+  message_ar: 'لا يوجد رقم هاتف لهذا الموظف — أضف الرقم أولاً ثم أرسل الرسالة التجريبية.',
+};
+
+const staffTemplateUnavailable: LocalizedError = {
+  code: 'STAFF_TEMPLATE_UNAVAILABLE',
+  message_en: 'The WhatsApp message template is not approved for this language yet.',
+  message_ar: 'قالب رسالة الواتساب غير معتمد لهذه اللغة بعد.',
+};
+
+/**
+ * P65 #2 — one test WhatsApp to a staff member through the arrival-alert
+ * path, so the admin can prove the alert reaches them. Audited as an UPDATE
+ * on the user (event STAFF_TEST_WHATSAPP); no state changes besides the
+ * outbound log row the worker writes.
+ */
+export const sendStaffTestWhatsapp = withAudit<[string], { userId: string }>(
+  {
+    entityType: 'User',
+    action: AuditAction.UPDATE,
+    extractEntityId: (args) => args[0],
+    extractAfter: () => ({ event: 'STAFF_TEST_WHATSAPP' }),
+  },
+  async function sendStaffTestWhatsappInner(id: string): Promise<{ userId: string }> {
+    const outcome = await sendStaffTestAlert(id);
+    if (outcome.kind === 'NOT_FOUND') throw new UserAdminError(AUTH_ERRORS.UNAUTHENTICATED);
+    if (outcome.kind === 'NO_PHONE') throw new UserAdminError(staffNoPhone);
+    if (outcome.kind === 'NOT_APPROVED') throw new UserAdminError(staffTemplateUnavailable);
+    return { userId: id };
   },
 );
 

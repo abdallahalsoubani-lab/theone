@@ -3,7 +3,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { patientDisplayName } from '@/lib/format/patientName';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
@@ -17,6 +16,7 @@ import {
   proposeTreatmentPlanChangeAction,
   updateTreatmentPlanAction,
 } from '@/lib/clinical/plans/actions';
+import { useRouter } from 'next/navigation';
 import type { ExerciseOption } from '@/lib/clinical/plans/exercises';
 import { exerciseDisplayName } from '@/lib/exercises/display-name';
 
@@ -411,7 +411,18 @@ export function PlanForm({
       ) : null}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()} disabled={pending}>
+        {/* P65 #1 — back to the origin page; a fresh tab / Act-As falls back
+            to the patient file's plan tab (or the plan view it edits). */}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            window.theoneGoBack?.(
+              redirectTo.includes('/patients/') ? `${redirectTo}?tab=plan` : redirectTo,
+            )
+          }
+          disabled={pending}
+        >
           {t('cancel')}
         </Button>
         <Button type="submit" disabled={pending}>

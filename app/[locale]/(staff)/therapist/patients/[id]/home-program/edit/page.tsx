@@ -1,6 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 
+import { BackButton } from '@/components/navigation/BackButton';
 import { HomeProgramApprovalPanel } from '@/components/home-program/HomeProgramApprovalPanel';
 import { HomeProgramBuilder } from '@/components/home-program/HomeProgramBuilder';
 import { HomeProgramCoverEditor } from '@/components/home-program/HomeProgramCoverEditor';
@@ -43,7 +44,9 @@ export default async function TherapistHomeProgramEditPage({
   return (
     <section className="space-y-6 p-6">
       <header>
-        <h1 className="text-2xl font-medium text-brand-navy">
+        {/* P65 #1 — this page had no way back at all. */}
+        <BackButton fallbackHref={`/therapist/patients/${patient.id}?tab=home`} />
+        <h1 className="mt-1 text-2xl font-medium text-brand-navy">
           {t('builderTitle', { name: patientName })}
         </h1>
         <p className="mt-1 text-sm text-brand-textMuted">{t('builderSubtitle')}</p>
